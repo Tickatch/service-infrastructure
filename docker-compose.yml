@@ -1,0 +1,433 @@
+# ===========================================
+# Tickatch Service Infrastructure
+# ===========================================
+services:
+  # =========================================
+  # PostgreSQL Database (with pgvector)
+  # =========================================
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: tickatch-postgres
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-tickatch}
+      - POSTGRES_USER=${POSTGRES_USER:-tickatch}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-your-secure-password}
+      - TZ=Asia/Seoul
+      - PGTZ=Asia/Seoul
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./data/postgres:/var/lib/postgresql/data
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - tickatch-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tickatch} -d ${POSTGRES_DB:-tickatch}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # =========================================
+  # Auth Service (인증 서비스)
+  # =========================================
+  auth-service:
+    image: ghcr.io/tickatch/auth-service:latest
+    container_name: auth-service
+    env_file:
+      - ./auth-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+      - LOGGING_CONFIG=/app/config/logback-spring.xml
+    volumes:
+      - ./config/logback-spring.xml:/app/config/logback-spring.xml:ro
+      - ./data/keys:/app/data/keys:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8081:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 300M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/auth/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # =========================================
+  # User Service (사용자 서비스)
+  # =========================================
+  user-service:
+    image: ghcr.io/tickatch/user-service:latest
+    container_name: user-service
+    env_file:
+      - ./user-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+      - LOGGING_CONFIG=/app/config/logback-spring.xml
+    volumes:
+      - ./config/logback-spring.xml:/app/config/logback-spring.xml:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8082:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 300M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/user/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # =========================================
+  # Product Service (상품 서비스)
+  # =========================================
+  product-service:
+    image: ghcr.io/tickatch/product-service:latest
+    container_name: product-service
+    env_file:
+      - ./product-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+      - LOGGING_CONFIG=/app/config/logback-spring.xml
+    volumes:
+      - ./config/logback-spring.xml:/app/config/logback-spring.xml:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8083:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 300M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/product/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # =========================================
+  # Reservation Seat Service (좌석 예약 서비스)
+  # =========================================
+  reservation-seat-service:
+    image: ghcr.io/tickatch/reservation-seat-service:latest
+    container_name: reservation-seat-service
+    env_file:
+      - ./reservation-seat-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+      - LOGGING_CONFIG=/app/config/logback-spring.xml
+    volumes:
+      - ./config/logback-spring.xml:/app/config/logback-spring.xml:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8084:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 300M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/reservation-seat/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # =========================================
+  # Ticket Service (티켓 서비스)
+  # =========================================
+  ticket-service:
+    image: ghcr.io/tickatch/ticket-service:latest
+    container_name: ticket-service
+    env_file:
+      - ./ticket-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+      - LOGGING_CONFIG=/app/config/logback-spring.xml
+    volumes:
+      - ./config/logback-spring.xml:/app/config/logback-spring.xml:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8085:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 300M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/ticket/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # =========================================
+  # Arthall Service (아트홀 서비스)
+  # =========================================
+  arthall-service:
+    image: ghcr.io/tickatch/arthall-service:latest
+    container_name: arthall-service
+    env_file:
+      - ./arthall-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+      - LOGGING_CONFIG=/app/config/logback-spring.xml
+    volumes:
+      - ./config/logback-spring.xml:/app/config/logback-spring.xml:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8086:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 300M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/arthall/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # =========================================
+  # Reservation Service (예약 서비스)
+  # =========================================
+  reservation-service:
+    image: ghcr.io/tickatch/reservation-service:latest
+    container_name: reservation-service
+    env_file:
+      - ./reservation-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+      - LOGGING_CONFIG=/app/config/logback-spring.xml
+    volumes:
+      - ./config/logback-spring.xml:/app/config/logback-spring.xml:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8087:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 300M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/reservation/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # =========================================
+  # Payment Service (결제 서비스)
+  # =========================================
+  payment-service:
+    image: ghcr.io/tickatch/payment-service:latest
+    container_name: payment-service
+    env_file:
+      - ./payment-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+      - LOGGING_CONFIG=/app/config/logback-spring.xml
+    volumes:
+      - ./config/logback-spring.xml:/app/config/logback-spring.xml:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8088:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 300M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/payment/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # =========================================
+  # Log Service (로그 서비스)
+  # =========================================
+  log-service:
+    image: ghcr.io/tickatch/log-service:latest
+    container_name: log-service
+    env_file:
+      - ./log-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - SPRING_DOCKER_COMPOSE_ENABLED=false
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+      - LOGGING_CONFIG=/app/config/logback-spring.xml
+    volumes:
+      - ./config/logback-spring.xml:/app/config/logback-spring.xml:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8089:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 300M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/log/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # =========================================
+  # File Service (파일 서비스)
+  # =========================================
+  file-service:
+    image: ghcr.io/junhyeong9812/simple-file-service:latest
+    container_name: file-service
+    env_file:
+      - ./file-service/.env
+    environment:
+      - SERVER_PORT=8080
+      - TZ=Asia/Seoul
+      - JAVA_OPTS=-Xms128m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=100
+    volumes:
+      - ./data/files:/app/data/files
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8080:8080"
+    networks:
+      - tickatch-network
+    extra_hosts:
+      - "your-domain.com:${GATEWAY_IP:-host-gateway}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+        reservations:
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/file/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+# =========================================
+# Networks
+# =========================================
+networks:
+  tickatch-network:
+    driver: bridge
+    name: tickatch-network

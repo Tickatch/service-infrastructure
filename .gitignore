@@ -1,0 +1,27 @@
+# Environment files
+.env
+**/.env
+
+# Data directories
+data/
+**/data/
+
+# IDE
+.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Keys (keep placeholder only)
+*.pem
+*.key
+
+# Temporary files
+*.tmp
+*.swp
